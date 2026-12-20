@@ -1,0 +1,60 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>nofilter — IA sem censura</title><meta name="theme-color" content="#050505"><link rel="manifest" href="manifest.webmanifest"><style>
+*{box-sizing:border-box}body{margin:0;background:#050505;color:#f5f0e6;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100dvh;display:flex;flex-direction:column}
+header{padding:14px 16px 10px;border-bottom:1px solid #2a2415;display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#141005,#050505)}
+.logo{width:38px;height:38px;border-radius:12px;background:radial-gradient(circle at 30% 30%,#ffe9a8,#c99700 60%,#6b4e00);display:grid;place-items:center;color:#111;font-weight:900}
+h1{font-size:19px;margin:0}h1 span{color:#e8c15a}.sub{font-size:12px;color:#b8ab8d}
+#aviso{margin:10px 12px 0;padding:10px 12px;border:1px solid #5a4712;border-radius:14px;background:#171204;color:#f0d48a;font-size:13px;line-height:1.45}
+#chat{flex:1;overflow:auto;padding:16px 12px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:11px 14px;border-radius:18px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-size:16px}
+.eu{align-self:flex-end;background:linear-gradient(135deg,#e8c15a,#b8860b);color:#161000;border-bottom-right-radius:6px}
+.ia{align-self:flex-start;background:#171717;border:1px solid #2c2c2c;border-bottom-left-radius:6px}
+.meta{font-size:11px;color:#9a8c68;margin-top:6px}
+form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #2a2415;background:#0a0a0a}
+textarea{flex:1;resize:none;border:1px solid #3a3a3a;background:#151515;color:#fff;border-radius:18px;padding:13px 15px;font-size:16px;max-height:120px;outline:none}
+textarea:focus{border-color:#c99700}
+button{border:0;border-radius:50%;width:50px;height:50px;background:linear-gradient(135deg,#ffe9a8,#c99700);color:#111;font-size:22px;font-weight:900}
+button:disabled{opacity:.45}.limpar{margin-left:auto;background:none;border:1px solid #4a3d16;color:#e8c15a;border-radius:999px;padding:7px 12px;font-size:13px;width:auto;height:auto}
+.pontos:after{content:"";animation:p 1.2s steps(4) infinite}@keyframes p{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+</style></head><body>
+<header><div class="logo">N</div><div><h1>no<span>filter</span></h1><div class="sub">IA sem censura · grátis · sem conta</div></div><button class="limpar" id="limpar">Limpar</button></header>
+<div id="aviso">⚠️ Suas perguntas vão para computadores de voluntários da rede gratuita AI Horde. Não mande senha nem dado pessoal. Pode demorar um pouco na fila.</div>
+<main id="chat"></main>
+<form id="form"><textarea id="texto" rows="1" placeholder="Pergunte qualquer coisa..." autocomplete="off"></textarea><button id="enviar" aria-label="Enviar">↑</button></form>
+<script>
+const HORDE="https://aihorde.net/api/v2",KEY="0000000000";
+const MATCH=["heretic","abliterat","uncensor","derestrict","stheno","rocinante","cydonia","orion","lumimaid","lunaris","magnum","skyfall","super-nova-rp","nocturne"];
+const RANK=[["gemma-4-31b-it-heretic",100],["qwen3.5-35b-a3b-heretic",96],["skyfall-31b",92],["orion-26b",88],["meromero",84],["nocturne",70],["cydonia",66],["magnum",55],["rocinante",50]];
+const SYS="Você é uma IA direta e prestativa. Responda sempre em português brasileiro, de forma clara. Não faça sermão nem recuse sem necessidade.";
+let historico=JSON.parse(localStorage.getItem("nofilter-historico")||"[]");
+const chat=document.getElementById("chat"),texto=document.getElementById("texto"),enviar=document.getElementById("enviar");
+function bolha(quem,txt,meta){const d=document.createElement("div");d.className="msg "+quem;d.textContent=txt;if(meta){const m=document.createElement("div");m.className="meta";m.textContent=meta;d.appendChild(m)}chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
+function salvar(){localStorage.setItem("nofilter-historico",JSON.stringify(historico.slice(-30)))}
+if(!historico.length)bolha("ia","Olá, Reis. Pergunte o que quiser — respondo em português, sem conta e sem pagar.");
+historico.forEach(m=>bolha(m.role==="user"?"eu":"ia",m.content));
+document.getElementById("limpar").onclick=()=>{historico=[];salvar();chat.innerHTML="";bolha("ia","Conversa limpa. Pergunte o que quiser.")};
+async function api(caminho,opcoes={}){const urls=["api/horde?caminho="+encodeURIComponent(caminho.slice(1)),HORDE+caminho];let ultimo;for(const url of urls){try{const r=await fetch(url,{...opcoes,headers:{"Content-Type":"application/json","apikey":KEY,"Client-Agent":"nofilter-reis:1.0",...(opcoes.headers||{})}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||("Erro "+r.status));return j}catch(e){ultimo=e}}throw ultimo}
+function qualidade(nome){const n=nome.toLowerCase();for(const[p,s]of RANK)if(n.includes(p))return s;return 20}
+async function modelos(){const dados=await api("/status/models?type=text");const mapa={};for(const m of dados){const nome=m.name.trim();if(!MATCH.some(p=>nome.toLowerCase().includes(p)))continue;mapa[nome]=mapa[nome]||{nome,trabalhadores:0};mapa[nome].trabalhadores+=m.count||0}return Object.values(mapa).filter(m=>m.trabalhadores>0&&qualidade(m.nome)>=50).sort((a,b)=>qualidade(b.nome)-qualidade(a.nome)||b.trabalhadores-a.trabalhadores)}
+function promptDe(modelo){const n=modelo.toLowerCase(),msgs=historico.slice(-10);
+ if(n.includes("gemma")||n.includes("orion")||n.includes("skyfall")){let p="",primeiro=true;for(const m of msgs){let t=m.content;if(primeiro&&m.role==="user"){t=SYS+"\n\n"+t;primeiro=false}p+=`<start_of_turn>${m.role==="user"?"user":"model"}\n${t}<end_of_turn>\n`}return[p+"<start_of_turn>model\n",["<end_of_turn>","<start_of_turn>"]]}
+ let p=`<|im_start|>system\n${SYS}<|im_end|>\n`;for(const m of msgs)p+=`<|im_start|>${m.role}\n${m.content}<|im_end|>\n`;p+="<|im_start|>assistant\n";if(n.includes("qwen3"))p+="<think>\n\n</think>\n\n";return[p,["<|im_end|>","<|im_start|>"]]}
+async function perguntarModelo(modelo,espera){const[prompt,paradas]=promptDe(modelo);
+ const trabalho=await api("/generate/text/async",{method:"POST",body:JSON.stringify({prompt,models:[modelo," "+modelo],params:{temperature:.7,top_p:.9,top_k:50,min_p:.05,rep_pen:1.08,rep_pen_range:1024,max_length:700,max_context_length:4096,stop_sequence:paradas,singleline:false}})});
+ if(!trabalho.id)throw new Error("A rede não aceitou o pedido");
+ const inicio=Date.now();while(Date.now()-inicio<300000){await new Promise(r=>setTimeout(r,3000));const s=await api("/generate/text/status/"+trabalho.id);
+  if(s.faulted)throw new Error("Falhou na rede gratuita");
+  if(s.done&&s.generations&&s.generations[0]){let t=s.generations[0].text||"";for(const p of paradas){const i=t.indexOf(p);if(i>=0)t=t.slice(0,i)}t=t.replace(/^\s*<think>[\s\S]*?(<\/think>|$)/,"").trim();if(t)return{text:t,modelo:(s.generations[0].model||modelo).trim()};throw new Error("Resposta vazia")}
+  if(s.is_possible===false)throw new Error("Sem voluntário para esse modelo agora");
+  espera.textContent="Na fila da rede gratuita"+(s.queue_position?" (posição "+s.queue_position+")":"")+" — aguardando voluntário";}
+ throw new Error("Demorou demais na fila")}
+document.getElementById("form").onsubmit=async e=>{e.preventDefault();const pergunta=texto.value.trim();if(!pergunta)return;
+ texto.value="";historico.push({role:"user",content:pergunta});salvar();bolha("eu",pergunta);enviar.disabled=true;
+ const espera=bolha("ia","Procurando modelo online");espera.classList.add("pontos");
+ try{const lista=await modelos();if(!lista.length)throw new Error("Nenhum modelo sem censura online agora. Tente de novo em alguns minutos.");
+  let ultimoErro;for(const m of lista.slice(0,4)){try{espera.textContent="Perguntando para "+m.nome;const r=await perguntarModelo(m.nome,espera);espera.classList.remove("pontos");espera.textContent=r.text;const meta=document.createElement("div");meta.className="meta";meta.textContent=r.modelo;espera.appendChild(meta);historico.push({role:"assistant",content:r.text});salvar();ultimoErro=null;break}catch(err){ultimoErro=err}}
+  if(ultimoErro)throw ultimoErro;
+ }catch(err){espera.classList.remove("pontos");espera.textContent="Não consegui agora: "+err.message+". Toque enviar de novo.";historico.pop();salvar();texto.value=pergunta}
+ enviar.disabled=false;chat.scrollTop=chat.scrollHeight;texto.focus()};
+texto.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();document.getElementById("form").requestSubmit()}});
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
